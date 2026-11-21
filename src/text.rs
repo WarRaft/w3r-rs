@@ -14,11 +14,13 @@
 //! top=0
 //! weather=RAhr
 //! sound="gg_snd_RainAmbience"
-//! color=255,0,0,255 // red, green, blue, alpha
+//! color=255,0,0,255
 //! ```
 //!
-//! `weather` is the effect's id, or `0x00000000` for none; `sound` is
-//! quoted ([`bni_rs::string`]). Numbers are written as the shortest
+//! `weather` is the effect's id, or `0x00000000` for none; its name is the
+//! game's (`TerrainArt\Weather.slk`), for an editor to show. `color` is red,
+//! green, blue, alpha; the editor shows it, and picks it, as a color
+//! ([`colors`]). `sound` is quoted ([`bni_rs::string`]). Numbers are written as the shortest
 //! decimal that reads back as the same `f32` (a NaN as `0x` and its bits),
 //! so the text gives back the exact bytes. A field left out takes
 //! [`Region::new`]'s value, and `index` one more than the largest so far.
@@ -72,15 +74,33 @@ pub fn to_text(file: &Regions) -> Result<String, String> {
         for (name, v) in r.bounds() {
             out += &format!("{name}={}\n", real(v));
         }
-        out += &format!("weather={}", code(r.weather));
-        out += if r.weather.is_none() { " // none\n" } else { "\n" };
+        out += &format!("weather={}\n", code(r.weather));
         out += &format!("sound={}\n", quote(&r.sound));
         out += &format!(
-            "color={},{},{},{} // red, green, blue, alpha\n",
+            "color={},{},{},{}\n",
             r.red, r.green, r.blue, r.alpha
         );
     }
     Ok(out)
+}
+
+/// Every `color` of a region file's text form that reads as one: the span
+/// of its value, and red, green, blue, alpha.
+pub fn colors(doc: &Document) -> Vec<(Span, [u8; 4])> {
+    if !is_region_text(doc) {
+        return Vec::new();
+    }
+    doc.sections[1..]
+        .iter()
+        .flat_map(|s| &s.items)
+        .filter(|i| i.key.as_ref().map(|k| k.text.trim()) == Some("color"))
+        .filter_map(|item| {
+            let rgba = color(item).ok()?;
+            let (first, last) = (item.fields.first()?.span, item.fields.last()?.span);
+            let span = Span::new(first.start_line, first.start_col, last.end_line, last.end_col);
+            Some((span, rgba))
+        })
+        .collect()
 }
 
 /// Is `doc` a region file's text form: is its first section `[w3r]`?

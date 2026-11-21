@@ -60,10 +60,14 @@ right=4608
 top=4992
 weather=WNcw
 sound="gg_snd_N06Furion30"
-color=255,255,255,255 // red, green, blue, alpha
+color=255,255,255,255
 ```
 
-- `weather` is the effect's id, or `0x00000000` (none).
+- `weather` is the effect's id, or `0x00000000` (none). Its name is the
+  game's (`TerrainArt\Weather.slk`, through `UI\WorldEditStrings.txt`),
+  for an editor to show: the wc3-rs editor does, as an inlay hint.
+- `color` is red, green, blue, alpha; `text::colors` gives each one's
+  place and value, for an editor's color picker.
 - `sound` is quoted; a line break or `"` goes between quoted parts as an
   escape (`bni_rs::string`).
 - Numbers are the shortest decimal that reads back as the same `f32`, a
