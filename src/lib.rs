@@ -23,8 +23,13 @@ pub use parser_rs::bin::Rawcode;
 use parser_rs::bin::{Reader, Writer};
 pub use parser_rs::{BinError, BinResult};
 
-/// The format version this crate reads and writes: the only one there is.
+/// The format version a new file has: The Frozen Throne's (and up to
+/// 1.36's).
 pub const VERSION: u32 = 5;
+
+/// The versions read and written: 5, and Reforged 2.0's 7 (a region's
+/// camera blocking and minimap colour).
+pub const VERSIONS: [u32; 2] = [5, 7];
 
 /// One region, as World Editor's Region Palette shows it.
 #[derive(Debug, Clone)]
@@ -50,6 +55,10 @@ pub struct Region {
     pub green: u8,
     pub blue: u8,
     pub alpha: u8,
+    /// Version 7 (Reforged 2.0): whether it blocks the camera, and its
+    /// colour on an alpha-tile minimap (as stored); 0 before.
+    pub block_camera: u32,
+    pub minimap_color: u32,
 }
 
 impl Region {
@@ -75,6 +84,8 @@ impl Region {
             green: 255,
             blue: 255,
             alpha: 255,
+            block_camera: 0,
+            minimap_color: 0,
         }
     }
 
@@ -119,13 +130,14 @@ impl PartialEq for Region {
             && self.sound == other.sound
             && (self.red, self.green, self.blue, self.alpha)
                 == (other.red, other.green, other.blue, other.alpha)
+            && (self.block_camera, self.minimap_color) == (other.block_camera, other.minimap_color)
     }
 }
 
 /// A whole `war3map.w3r`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Regions {
-    /// Always [`VERSION`].
+    /// One of [`VERSIONS`].
     pub version: u32,
     pub regions: Vec<Region>,
 }
@@ -155,12 +167,13 @@ impl Regions {
 
     /// The file's bytes.
     pub fn to_bytes(&self) -> BinResult<Vec<u8>> {
-        if self.version != VERSION {
+        if !VERSIONS.contains(&self.version) {
             return Err(BinError::new(
                 0,
                 format!("unknown w3r version {}", self.version),
             ));
         }
+        let v7 = self.version >= 7;
         let mut w = Writer::new();
         w.u32(self.version);
         w.count(self.regions.len())?;
@@ -173,6 +186,10 @@ impl Regions {
             w.rawcode(r.weather);
             w.cstr(&r.sound)?;
             w.bytes(&[r.blue, r.green, r.red, r.alpha]);
+            if v7 {
+                w.u32(r.block_camera);
+                w.u32(r.minimap_color);
+            }
         }
         Ok(w.into_bytes())
     }
@@ -186,12 +203,13 @@ const MIN_REGION: usize = 16 + 1 + 4 + 4 + 1 + 4;
 pub fn parse(bytes: &[u8]) -> BinResult<Regions> {
     let mut r = Reader::new(bytes);
     let version = r.u32()?;
-    if version != VERSION {
+    if !VERSIONS.contains(&version) {
         return Err(BinError::new(
             0,
-            format!("unknown w3r version {version} (5 is the only one)"),
+            format!("unknown w3r version {version} (5 and 7 are known)"),
         ));
     }
+    let v7 = version >= 7;
     let regions = r.list(MIN_REGION, |r| {
         let (left, bottom, right, top) = (r.f32()?, r.f32()?, r.f32()?, r.f32()?);
         let name = r.cstr()?;
@@ -199,7 +217,10 @@ pub fn parse(bytes: &[u8]) -> BinResult<Regions> {
         let weather = r.rawcode()?;
         let sound = r.cstr()?;
         let [blue, green, red, alpha] = r.array()?;
+        let (block_camera, minimap_color) = if v7 { (r.u32()?, r.u32()?) } else { (0, 0) };
         Ok(Region {
+            block_camera,
+            minimap_color,
             left,
             bottom,
             right,

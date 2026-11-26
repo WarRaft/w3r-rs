@@ -30,14 +30,14 @@ use bni_rs::ast::{Field, Item};
 use bni_rs::string::{quote, unquote};
 use parser_rs::{ParseError, Span};
 
-use crate::{Rawcode, Region, Regions, VERSION};
+use crate::{Rawcode, Region, Regions, VERSIONS};
 
 /// The first section's name.
 pub const HEADER: &str = "w3r";
 
 /// Every field of a region, in the order the text writes them.
-pub const FIELDS: [&str; 8] = [
-    "index", "left", "bottom", "right", "top", "weather", "sound", "color",
+pub const FIELDS: [&str; 10] = [
+    "index", "left", "bottom", "right", "top", "weather", "sound", "color", "block_camera", "minimap_color",
 ];
 
 fn real(v: f32) -> String {
@@ -80,6 +80,9 @@ pub fn to_text(file: &Regions) -> Result<String, String> {
             "color={},{},{},{}\n",
             r.red, r.green, r.blue, r.alpha
         );
+        if file.version >= 7 {
+            out += &format!("block_camera={}\nminimap_color={}\n", r.block_camera, r.minimap_color);
+        }
     }
     Ok(out)
 }
@@ -146,10 +149,10 @@ pub fn from_bni(doc: &Document) -> Parsed {
     for item in &header.items {
         match item.key.as_ref().map(|k| k.text.trim()) {
             Some("version") => match item.value_text().trim().parse::<u32>() {
-                Ok(VERSION) => {}
+                Ok(v) if VERSIONS.contains(&v) => file.version = v,
                 _ => errors.push(error(
                     item_span(item),
-                    format!("the version is {VERSION}, the only one there is"),
+                    "the version is 5, or 7 (Reforged 2.0)".to_string(),
                 )),
             },
             _ => errors.push(error(
@@ -194,6 +197,15 @@ pub fn from_bni(doc: &Document) -> Parsed {
                 "color" => color(item).map(|[r, g, b, a]| {
                     (region.red, region.green, region.blue, region.alpha) = (r, g, b, a)
                 }),
+                "block_camera" | "minimap_color" if file.version < 7 => {
+                    Err(format!("in version 7 (Reforged 2.0) and later; this file is {}", file.version).into())
+                }
+                "block_camera" => one(item)
+                    .and_then(|f| f.text().trim().parse().map_err(|_| "a whole number".into()))
+                    .map(|n| region.block_camera = n),
+                "minimap_color" => one(item)
+                    .and_then(|f| f.text().trim().parse().map_err(|_| "a whole number".into()))
+                    .map(|n| region.minimap_color = n),
                 _ => one(item)
                     .and_then(float)
                     .map(|v| *region.bound_mut(key).expect("a bound") = v),

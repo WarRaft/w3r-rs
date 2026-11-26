@@ -17,7 +17,7 @@ Little-endian; strings end with a NUL.
 
 | type | field |
 |---|---|
-| u32 | format version: 5, the only one |
+| u32 | format version: 5, or 7 (Reforged 2.0) |
 | u32 | the number of regions |
 | | then each region: |
 | f32 × 4 | left, bottom, right, top, in world coordinates |
@@ -26,6 +26,7 @@ Little-endian; strings end with a NUL.
 | char[4] | weather effect id (`RAhr` ...), all zero for none |
 | string | ambient sound: a sound variable (`gg_snd_...`), or empty |
 | u8 × 4 | color: blue, green, red, alpha |
+| u32 × 2 | (7) blocks the camera; its colour on an alpha-tile minimap |
 
 Indexes don't repeat in any map of the corpus, and alpha is always 255.
 

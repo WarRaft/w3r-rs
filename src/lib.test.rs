@@ -75,3 +75,21 @@ fn corpus() {
     println!("{n} files {stats:?}");
     assert!(bad.is_empty(), "{} of {n}:\n{}", bad.len(), bad.join("\n"));
 }
+
+#[test]
+fn version_7_a_regions_camera_and_minimap_colour() {
+    let mut file = Regions::new();
+    file.version = 7;
+    let mut r = Region::new("Gate", -64.0, 0.0, 64.0, 128.0, 0);
+    (r.block_camera, r.minimap_color) = (1, 0xFF00_80FF);
+    file.regions.push(r);
+    let bytes = file.to_bytes().unwrap();
+    assert_eq!(parse(&bytes).unwrap(), file);
+    let text = crate::text::to_text(&file).unwrap();
+    assert!(text.contains("block_camera=1"), "{text}");
+    assert_eq!(crate::text::from_text(&text).file.unwrap().to_bytes().unwrap(), bytes);
+    // Version 5 has neither.
+    let errors = crate::text::from_text(&text.replace("version=7", "version=5")).errors;
+    assert!(errors.iter().any(|e| e.message.contains("version 7")), "{errors:?}");
+}
+
